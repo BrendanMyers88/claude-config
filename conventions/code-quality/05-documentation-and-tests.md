@@ -82,7 +82,7 @@ Detect: Do tests communicate expected behavior? Can I understand what's being te
 
 <grep-hints>
 Pattern indicators (starting points, not definitive):
-`it 'works'`, `it 'should work'` (RSpec), `test('works')`, `it('should work')` (Jest/Vitest), `expect(true).toBe(true)` (trivial assertions), `assert true` (Minitest)
+`it 'works'`, `it 'should work'`, `expect(true).to be true` (trivial assertions)
 </grep-hints>
 
 <violations>

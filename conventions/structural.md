@@ -77,23 +77,25 @@ Severity: COULD
 <default-conventions domain="testing">
 **Principle**: Test behavior, not implementation. Fast feedback.
 
+**Framework**: RSpec (`rspec-rails`). TypeScript is not separately tested.
+
 **Test Type Hierarchy** (preference order):
 
-1. **Integration tests** (highest value)
-   - Test end-user verifiable behavior
-   - Use real systems/dependencies (e.g., testcontainers)
-   - Verify component interaction at boundaries
+1. **Request/integration specs** (highest value)
+   - Test end-user verifiable behavior (RSpec request specs, Capybara feature specs)
+   - Use real database (no mocking ActiveRecord)
+   - Verify behavior at the HTTP/controller boundary
    - This is where the real value lies
 
 2. **Property-based / generative tests** (preferred)
-   - Cover wide input space with invariant assertions
+   - Cover wide input space with invariant assertions (Rantly for Ruby, fast-check for TypeScript)
    - Catch edge cases humans miss
-   - Use for functions with clear input/output contracts
+   - Use for models/services with clear input/output contracts
 
 3. **Unit tests** (use sparingly)
-   - Only for highly complex or critical logic
+   - Only for highly complex or critical logic (e.g., service objects, value objects)
    - Risk: maintenance liability, brittleness to refactoring
-   - Prefer integration tests that cover same behavior
+   - Prefer request/integration specs that cover same behavior
 
 **Test Placement**: Tests are part of implementation milestones, not separate
 milestones. A milestone is not complete until its tests pass. This creates fast
@@ -101,18 +103,19 @@ feedback during development.
 
 **DO**:
 
-- Integration tests with real dependencies (testcontainers, etc.)
-- Property-based tests for invariant-rich functions
-- Parameterized fixtures over duplicate test bodies
+- RSpec request specs with real database (`DatabaseCleaner` or `use_transactional_tests`)
+- `shared_examples` and `shared_context` over duplicated spec bodies
+- `let`/`let!` and `subject` for setup; factories via `FactoryBot`
+- Descriptive example names: `it 'redirects unauthenticated users to login'`
 - Test behavior observable by end users
 
 **DON'T**:
 
 - Test external library/dependency behavior (out of scope)
-- Unit test simple code (maintenance liability exceeds value)
-- Mock owned dependencies (use real implementations)
-- Test implementation details that may change
-- One-test-per-variant when parametrization applies
+- Unit test simple CRUD code (maintenance liability exceeds value)
+- Mock ActiveRecord associations or validations
+- Use `expect(true).to be true` or other trivial assertions
+- One `it` block per minor input variation when `shared_examples` or parameterization applies
 
 Severity: SHOULD (violations), COULD (missed opportunities)
 </default-conventions>
@@ -140,11 +143,12 @@ Exception: Project requires legacy pattern
 <default-conventions domain="testing-strategy">
 **Default Test Type Preferences** (apply when project docs silent):
 
-| Type        | Default Strategy                              | Rationale                 |
-| ----------- | --------------------------------------------- | ------------------------- |
-| Unit        | Property-based (Rantly/PropCheck, fast-check) | Few tests, many variables |
-| Integration | Behavior-focused, real deps                   | End-user verifiable       |
-| E2E         | Generated datasets                            | Deterministic replay      |
+| Type              | Default Strategy                                    | Rationale                 |
+| ----------------- | --------------------------------------------------- | ------------------------- |
+| Unit (Ruby)       | RSpec + Rantly for property-based                   | Few tests, many variables |
+| Integration       | RSpec request specs, real DB, no mocks              | End-user verifiable       |
+| Unit (Ruby)       | RSpec + Rantly for property-based                   | Few tests, many variables |
+| E2E               | Capybara feature specs, real browser                | Deterministic replay      |
 
 These are Tier 3 defaults. User confirmation (Tier 1) overrides.
 
