@@ -40,7 +40,7 @@ I use a two-file pattern in every directory:
 **CLAUDE.md** -- Claude loads these automatically when entering a directory.
 Because they load whether needed or not, content must be minimal: a tabular
 index with short descriptions and triggers for when to open each file. When
-Claude opens `app/web/controller.py`, it retrieves just the indexes along that
+Claude opens `app/controllers/orders_controller.rb`, it retrieves just the indexes along that
 path -- not prose it might never need.
 
 **README.md** -- Invisible knowledge: architecture decisions, invariants not
@@ -96,8 +96,7 @@ routine work.
 
 I have not run formal benchmarks. I can only tell you what I have observed using
 this workflow to build and maintain non-trivial applications entirely with
-Claude Code -- backend systems, data pipelines, streaming applications in C++,
-Python, and Go.
+Claude Code -- Ruby/Rails backends, TypeScript frontends, HAML templates.
 
 The problems I used to hit constantly are gone:
 
@@ -129,14 +128,14 @@ Clone into your Claude Code configuration directory:
 
 ```bash
 # Per-project
-git clone https://github.com/solatis/claude-config .claude
+git clone https://github.com/BrendanMyers88/claude-config .claude
 
 # Global (new setup)
-git clone https://github.com/solatis/claude-config ~/.claude
+git clone https://github.com/BrendanMyers88/claude-config ~/.claude
 
 # Global (existing ~/.claude)
 cd ~/.claude
-git remote add workflow https://github.com/solatis/claude-config
+git remote add workflow https://github.com/BrendanMyers88/claude-config
 git fetch workflow
 git merge workflow/main --allow-unrelated-histories
 ```
@@ -198,68 +197,63 @@ For detailed breakdowns of each skill, see their READMEs:
 
 ### In Practice
 
-I needed to migrate a legacy C# Windows Service from print-based logging to
-something that actually rotates files.
+I needed to migrate a Rails app's background jobs from DelayedJob to Sidekiq.
 
-The codebase had a homegrown Log() method writing to a single file with
-File.AppendAllText. No rotation, no log levels, synchronous I/O blocking the
-thread. Six Console.WriteLine calls scattered elsewhere went nowhere when
-running as a service.
+The app had a mix of `delay` calls and explicit `Delayed::Job` enqueues scattered
+across models, controllers, and service objects. No consistent queue naming. Some
+jobs had custom retry logic reimplemented manually.
 
 I started with exploration and analysis in a single prompt:
 
 ```
-Use your codebase analysis skill to briefly explore this C# project,
-with a focus on all the places where debug logs are currently emitted.
+Use your codebase analysis skill to briefly explore this Rails project,
+with a focus on all the places where background jobs are currently enqueued
+or defined.
 
-Then use your problem analysis skill to think through an appropriate
-logging framework:
- * must work with .NET Framework 4.8.1
- * must support log rotation out of the box
- * we run multiple processes on the same machine, so it needs structured
-   multi-process support
+Then use your problem analysis skill to think through a migration approach:
+ * we need zero downtime during migration
+ * some jobs are business-critical and need dead letter queues
+ * we run on Heroku with 4 worker dynos
 ```
 
-The codebase analysis found 31 call sites and the Console.WriteLine leakage. The
-problem analysis evaluated NLog, Serilog, log4net, and
-Microsoft.Extensions.Logging against my constraints.
+The codebase analysis found 23 enqueue sites across 11 files, three implicit
+`default` queues, and two wrappers reimplementing retry logic that Sidekiq
+handles natively.
 
-The recommendation was NLog. It handles rotation and async out of the box.
-Multi-process support comes from layout variables. Serilog would work but
-requires three packages for the same functionality.
+The problem analysis evaluated rolling migration (job-by-job) vs. big-bang
+cutover and recommended rolling: keep DelayedJob running during transition,
+migrate job classes one at a time, drain the old queue before decommissioning.
 
-I agreed with the recommendation. Not a complicated decision, so I skipped the
-`decision-critic` and moved to planning:
+I agreed with the recommendation and moved to planning:
 
 ```
-Use your planner skill to write an implementation plan to: plan-logging.md
+Use your planner skill to write an implementation plan to: plans/sidekiq-migration.md
 ```
 
 The planner surfaced two ambiguities:
 
-1. Replace all Log() call sites, or just the implementation? Obvious to a human,
-   but worth clarifying upfront.
-2. Log rotation defaults. The planner assumed 1-day rotation, but I also need
-   size-based rotation at 1GB.
+1. Should retry counts reset when jobs are re-enqueued in Sidekiq? Business-critical
+   jobs had been retried 8+ times -- resetting would re-run them unexpectedly.
+2. Queue naming: the plan assumed `default` and `mailers`, but the Heroku Procfile
+   needed updating to match or workers would not pick up the new queues.
 
-The plan went through review. The technical writer flagged comments that
-explained what rather than why -- the NLog.config had comments like "configures
-file target" instead of explaining the rotation strategy. The quality reviewer
-caught two issues I would have missed: no explicit LogManager.Shutdown() in the
-service's OnStop() handler, and incorrect file paths missing the src/ prefix.
+The plan went through review. The quality reviewer caught two issues I would have
+missed: no `Sidekiq.configure_server` block to set Redis connection pool size
+(would exhaust connections under load), and a missing `require 'sidekiq/testing'`
+in `rails_helper.rb` that would cause specs to hit Redis in CI.
 
-These are the bugs that ship to production when you skip review cycles. The
-shutdown issue would have caused log loss on service restart. The path issue
-would have failed silently.
+These are the bugs that ship when you skip review cycles. The connection pool
+issue would have caused random job failures under load. The spec issue would have
+made CI non-deterministic.
 
 After fixes, I cleared context and executed:
 
 ```
-Use your planner skill to execute: @plan-logging.md
+Use your planner skill to execute: @plans/sidekiq-migration.md
 ```
 
-The developer, debugger, technical writer, and quality reviewer run the
-implementation. Each milestone passes review before the next starts. If the
+The developer, debugger, technical writer, and quality reviewer ran the
+implementation. Each milestone passed review before the next started. If the
 implementation deviated from the plan, I would know.
 
 ## Other Skills

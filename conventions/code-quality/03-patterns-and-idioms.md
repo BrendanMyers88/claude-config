@@ -133,6 +133,7 @@ Illustrative patterns (not exhaustive -- similar violations exist):
 - Legacy patterns (e.g., callbacks -> async/await, Promises -> async/await)
 - Outdated idioms (e.g., string concatenation -> `"#{interpolation}"` / template literals)
 - Manual nil/null checks (-> `&.` safe navigation (Ruby), optional chaining `?.` / `??` (TypeScript))
+- CoffeeScript: implicit returns in multi-branch functions obscuring which path returns what (extract to named variable or explicit return)
   </violations>
 
 <exceptions>
